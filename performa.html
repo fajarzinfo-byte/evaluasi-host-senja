@@ -827,6 +827,22 @@ async function fetchLibur(){
 }
 // platform libur: null = semua platform, 'tiktok' / 'shopee' = khusus platform itu
 function liburOn(email,tgl,plat){ return allLibur.some(l=>l.host_email===email && l.tanggal===tgl && (!l.platform || !plat || l.platform===plat)); }
+// Keterangan libur tanggal itu (yang khusus platform didahulukan); kosong = 'Libur'.
+function liburKet(email,tgl,plat){
+  const ls=allLibur.filter(l=>l.host_email===email && l.tanggal===tgl && (!l.platform || !plat || l.platform===plat));
+  const l=ls.find(x=>x.platform)||ls[0];
+  return (l&&l.keterangan)||'Libur';
+}
+// Rincian libur per keterangan: "Libur: 14 · Tidak ada live: 15–17, 19–21 · Cuti: 23, 26"
+function offRincian(off){
+  if(!off.length) return '';
+  const by={}; off.forEach(o=>(by[o.k]=by[o.k]||[]).push(o.d));
+  const keys=[...LIBUR_KET.filter(k=>by[k]), ...Object.keys(by).filter(k=>!LIBUR_KET.includes(k))];
+  const rng=ds=>{ const out=[]; let a=ds[0], b=ds[0];
+    for(const d of ds.slice(1).concat([null])){ if(d===b+1){b=d;continue;} out.push(a===b?`${a}`:b===a+1?`${a}, ${b}`:`${a}–${b}`); a=b=d; }
+    return out.join(', '); };
+  return ' <span style="color:var(--text3)">· '+keys.map(k=>`<b style="color:var(--text2);font-weight:600">${k}:</b> ${rng(by[k])}`).join(' · ')+'</span>';
+}
 function liburPlatTxt(l){ return l.platform ? PLAT_LABEL[l.platform] : 'Semua platform'; }
 function isoDay(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 // Susun baris libur untuk rentang tanggal: hanya tanggal+platform yang BELUM ada data sesi dan belum ditandai.
@@ -922,7 +938,7 @@ function renderHome(){
     for(let d=1;d<=lastDay;d++){
       const tgl=`${curMonth}-${String(d).padStart(2,'0')}`;
       if(myData.some(r=>r.tanggal===tgl && platOf(r)===plat)) continue;
-      if(liburOn(ME,tgl,plat)) off.push(d);
+      if(liburOn(ME,tgl,plat)) off.push({d,k:liburKet(ME,tgl,plat)});
       else miss.push(d);
     }
     return {miss, off};
@@ -935,7 +951,7 @@ function renderHome(){
       <div class="plat-name">${PLAT_LABEL[plat]}</div>
       <div style="flex:1">${g.miss.length
         ? `<span style="color:var(--warn);font-weight:600">${g.miss.length} belum diisi:</span> <span style="color:var(--text2)">${g.miss.join(', ')}</span>`
-        : `<span style="color:var(--good);font-weight:600">Lengkap</span>`}${g.off.length?` <span style="color:var(--text3)">· libur: ${g.off.join(', ')}</span>`:''}</div>
+        : `<span style="color:var(--good);font-weight:600">Lengkap</span>`}${offRincian(g.off)}</div>
       ${g.miss.length?`<button class="btn-ghost" style="padding:4px 10px;font-size:12px" onclick="prefillMyLibur('${plat}','${curMonth}-${String(g.miss[0]).padStart(2,'0')}','${curMonth}-${String(g.miss[g.miss.length-1]).padStart(2,'0')}')">Tandai libur</button>`:''}
     </div>`;
   };
@@ -2743,7 +2759,7 @@ function renderLibur(){
       for(let d=1;d<=lastDay;d++){
         const tgl=`${LIBUR_MONTH}-${String(d).padStart(2,'0')}`;
         if(allPerf.some(r=>r.host_email===h.email && r.tanggal===tgl && platOf(r)===plat)) continue;
-        if(liburOn(h.email,tgl,plat)) off.push(d);
+        if(liburOn(h.email,tgl,plat)) off.push({d,k:liburKet(h.email,tgl,plat)});
         else miss.push(d);
       }
       return {miss, off};
@@ -2756,7 +2772,7 @@ function renderLibur(){
         <div class="plat-name">${PLAT_LABEL[plat]}</div>
         <div style="flex:1">${x.miss.length
           ? `<span style="color:var(--warn);font-weight:600">${x.miss.length} belum diisi:</span> <span style="color:var(--text2)">${x.miss.join(', ')}</span>`
-          : `<span style="color:var(--good);font-weight:600">Lengkap</span>`}${x.off.length?` <span style="color:var(--text3)">· libur: ${x.off.join(', ')}</span>`:''}</div>
+          : `<span style="color:var(--good);font-weight:600">Lengkap</span>`}${offRincian(x.off)}</div>
       </div>`;
     };
     return `<div class="tbl-wrap complete-card" style="margin-bottom:10px">
