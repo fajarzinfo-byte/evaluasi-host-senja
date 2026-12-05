@@ -298,6 +298,23 @@
   .row-btn{ display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; padding:0; margin-right:4px; border:0; border-radius:8px; cursor:pointer;
     background:transparent; color:var(--text3); box-shadow:inset 0 0 0 1px var(--border2); font-size:13px; line-height:1; transition:.15s; }
   .row-btn:hover{ color:var(--text); background:var(--surface3); }
+  /* ── Laporan KPI (salin-tempel ke template bos) ── */
+  .kpi-bar{ display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin-bottom:10px; }
+  .kpi-steps{ font-size:12.5px; color:var(--text2); line-height:1.6; margin:0 0 1.1rem; max-width:860px; }
+  .kpi-steps b{ color:var(--text); font-weight:600; }
+  .kpi-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(min(380px,100%),1fr)); gap:12px; align-items:start; }
+  .kpi-card{ margin:0; }
+  .kpi-top{ display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 16px; border-bottom:1px solid var(--border); }
+  .kpi-name{ font-size:15px; font-weight:600; letter-spacing:-.01em; display:flex; align-items:center; gap:8px; }
+  .kpi-name i{ width:8px; height:8px; border-radius:50%; background:var(--gel,var(--key)); box-shadow:0 0 10px var(--gel,var(--key)); }
+  .kpi-sub{ font-size:12px; color:var(--text3); margin-top:2px; }
+  .kpi-card td{ white-space:normal; padding:8px 16px; vertical-align:middle; }
+  .kpi-card tbody tr:nth-child(even) td{ background:none; }
+  .kpi-m{ font-size:12.5px; color:var(--text); } .kpi-zh{ font-size:11px; color:var(--text3); }
+  .kpi-card td.num{ text-align:right; font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; font-size:13.5px; }
+  .kpi-card td.act{ width:1%; padding-left:4px; white-space:nowrap; }
+  .kpi-card tr.man td{ color:var(--text3); font-size:12px; padding-top:6px; padding-bottom:6px; }
+  .kpi-card .btn-accent{ padding:8px 14px; font-size:12.5px; white-space:nowrap; }
   .row-btn.del:hover{ color:var(--bad); background:var(--bad-bg); box-shadow:inset 0 0 0 1px var(--bad-border); }
 
   /* ── Beranda: hero kaca dengan gel per brand ── */
@@ -547,6 +564,8 @@ const IC={
   rocket:'<path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9a2.2 2.2 0 0 0-2.9-.1Z"/><path d="m12 15-3-3a22 22 0 0 1 2-4A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22.4 22.4 0 0 1-4 2Z"/><path d="M9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0"/><path d="M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/>',
   party:'<path d="M5.8 11.3 2 22l10.7-3.8"/><path d="M4 3h.01"/><path d="M22 8h.01"/><path d="M15 2h.01"/><path d="M22 20h.01"/><path d="m22 2-2.2.7a2.9 2.9 0 0 0-1.9 3.3c.2.9-.5 1.7-1.4 1.7h-.4"/><path d="M11 13c1.9 1.9 2.4 4.4 1.1 5.6s-3.7.7-5.6-1.1-2.4-4.4-1.1-5.6 3.7-.7 5.6 1.1Z"/>',
   back:'<path d="m15 18-6-6 6-6"/>',
+  copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
 };
 function ic(n,c){ return `<svg class="ic ${c||''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`; }
 // Gel di belakang hero: satu cahaya per brand, lebarnya sebanding porsi GMV
@@ -1382,7 +1401,8 @@ function buildLeader(){
     `<div class="tab" onclick="switchTab(this,'l-trend')">Tren</div>`+
     `<div class="tab" onclick="switchTab(this,'l-libur')">Libur & Data</div>`+
     (isViewer ? '' : `<div class="tab" onclick="switchTab(this,'l-import')">Import Data</div>`)+
-    (isViewer ? '' : `<div class="tab" onclick="switchTab(this,'l-team')">Tim</div>`);
+    (isViewer ? '' : `<div class="tab" onclick="switchTab(this,'l-team')">Tim</div>`)+
+    (isViewer ? '' : `<div class="tab" onclick="switchTab(this,'l-kpi')">Laporan KPI</div>`);
   document.getElementById('panels').innerHTML =
     `<div class="panel active" id="l-home"><div id="leaderHome">${SKEL}</div></div>`+
     `<div class="panel" id="l-dash"><div id="dashContent">${SKEL}</div></div>`+
@@ -1390,7 +1410,8 @@ function buildLeader(){
     `<div class="panel" id="l-trend"><div id="trendContent">${SKEL}</div></div>`+
     `<div class="panel" id="l-libur"><div id="liburContent">${SKEL}</div></div>`+
     (isViewer ? '' : `<div class="panel" id="l-import">${importHTML()}</div>`)+
-    (isViewer ? '' : `<div class="panel" id="l-team"><div id="teamContent">${SKEL}</div></div>`);
+    (isViewer ? '' : `<div class="panel" id="l-team"><div id="teamContent">${SKEL}</div></div>`)+
+    (isViewer ? '' : `<div class="panel" id="l-kpi"><div id="kpiContent">${SKEL}</div></div>`);
   if(!isViewer) setupDrop();
   if(!isViewer) renderTeam();
   loadDash();
@@ -1405,6 +1426,7 @@ async function loadDash(){
   renderCompare();
   renderTrend();
   renderLibur();
+  renderKpi();
 }
 
 function renderLeaderHome(){
@@ -1500,6 +1522,150 @@ function goLeaderTab(panelId, tabIdx){
   tabs.forEach((t,i)=>t.classList.toggle('active', i===tabIdx));
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   document.getElementById(panelId).classList.add('active');
+}
+
+// ════════════════════════════════════
+// LAPORAN KPI — angka & gambar bukti siap salin-tempel ke template KPI bos (考核模板)
+// Urutan baris = template (kolom D "完成程度"): Avg Watch Time, CTR, Comment rate, GPM, Followers rate.
+// Host: TikTok saja, satu bulan penuh. Fajar: GMV Gabungan (TikTok + Shopee) semua brand.
+// Live Room Performance, Violations, Video Completion Rate tidak ada di data → diisi manual.
+// ════════════════════════════════════
+let KPI_MONTH=null, KPI_DATA=null;
+const N0=n=>Math.round(n||0).toLocaleString('id-ID');
+function kpiStats(rows){
+  const t=rows.reduce((a,r)=>{a.gmv+=+r.gmv||0;a.viewers+=+r.viewers||0;a.impresi+=+r.impresi||0;a.kom+=+r.komentar||0;a.foll+=+r.followers_baru||0;a.vd+=(+r.avg_view_dur||0)*(+r.viewers||0);return a;},{gmv:0,viewers:0,impresi:0,kom:0,foll:0,vd:0});
+  return {...t, sesi:rows.length, ctrN:ctrList(rows).length, ctr:ctrMed(rows),
+    avg: t.viewers? t.vd/t.viewers : 0,
+    kom_rate: t.viewers? t.kom/t.viewers : 0,
+    gpm: t.impresi? t.gmv/t.impresi*1000 : 0,
+    foll_rate: t.viewers? t.foll/t.viewers : 0};
+}
+const KPI_ROWS=[
+  {k:'avg',  en:'Average Watch Time',        zh:'平均停留时长', show:s=>s.avg.toFixed(1)+' dtk', copy:s=>s.avg.toFixed(1),
+    how:s=>[`Rata-rata Avg View Duration per sesi, ditimbang jumlah viewers`,`Total viewers ${N0(s.viewers)}`]},
+  {k:'ctr',  en:'Click Through Rate',        zh:'点击转化率',   show:s=>s.ctrN?pct(s.ctr):'—', copy:s=>s.ctrN?s.ctr.toFixed(4):'',
+    how:s=>[`Median CTR per sesi (Klik Produk ÷ Product Impressions)`,`${s.ctrN} dari ${s.sesi} sesi punya Product Impressions`]},
+  {k:'kom',  en:'Comment Engagement Rate',   zh:'互动评论率',   show:s=>pct(s.kom_rate), copy:s=>s.kom_rate.toFixed(4),
+    how:s=>[`Komentar ${N0(s.kom)} ÷ Viewers ${N0(s.viewers)}`]},
+  {k:'gpm',  en:'GPM',                       zh:'千次展示GMV',  show:s=>rp(s.gpm), copy:s=>String(Math.round(s.gpm)),
+    how:s=>[`GMV ${rp(s.gmv)} ÷ Impresi ${N0(s.impresi)} × 1.000`]},
+  {k:'foll', en:'Followers Conversion Rate', zh:'互动新增粉率', show:s=>pct(s.foll_rate), copy:s=>s.foll_rate.toFixed(4),
+    how:s=>[`Followers baru ${N0(s.foll)} ÷ Viewers ${N0(s.viewers)}`]},
+];
+const KPI_MANUAL=[['Live Room Performance','直播间状态考核'],['Violations','直播视频违规'],['Video Completion Rate','视频完播率']];
+const ymOf=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+
+function renderKpi(){
+  const box=document.getElementById('kpiContent'); if(!box) return;
+  const months=[...new Set(allPerf.filter(r=>r.tanggal).map(r=>r.tanggal.slice(0,7)))].sort().reverse();
+  if(!months.length){ box.innerHTML='<p class="empty">Belum ada data performa.</p>'; return; }
+  if(!KPI_MONTH || !months.includes(KPI_MONTH)){
+    const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1);   // laporan biasanya untuk bulan yang sudah selesai
+    KPI_MONTH = months.includes(ymOf(d)) ? ymOf(d) : months[0];
+  }
+  const M=KPI_MONTH, mrows=allPerf.filter(r=>r.tanggal&&r.tanggal.startsWith(M));
+  // Fajar: GMV gabungan semua brand
+  const byBrand=BRANDS.map(b=>{const r=mrows.filter(x=>x.brand===b); return {b, gmv:r.reduce((a,x)=>a+(+x.gmv||0),0), sesi:r.length};}).filter(x=>x.sesi);
+  const plat=p=>mrows.filter(r=>platOf(r)===p).reduce((a,x)=>a+(+x.gmv||0),0);
+  const fajar={gmv:mrows.reduce((a,x)=>a+(+x.gmv||0),0), sesi:mrows.length, byBrand, tt:plat('tiktok'), sp:plat('shopee')};
+  // host aktif (atau yang punya sesi TikTok bulan itu), urut brand
+  const bi=h=>{const i=BRANDS.indexOf(h.brand); return i<0?99:i;};
+  const hosts=ALL_HOSTS.map(h=>({h, rows:mrows.filter(r=>r.host_email===h.email && platOf(r)==='tiktok')}))
+    .filter(x=>x.h.active || x.rows.length).sort((a,b)=>bi(a.h)-bi(b.h))
+    .map(x=>({...x, s:kpiStats(x.rows)}));
+  KPI_DATA={M, fajar, hosts};
+  const opts=months.map(m=>`<option value="${m}" ${m===M?'selected':''}>${monthLabel(m)}</option>`).join('');
+  const running = M>=ymOf(new Date());
+  const hostCard=(x,i)=>{
+    const {h,s}=x, gel=brandColor(h.brand);
+    const head=`<div class="kpi-top"><div><div class="kpi-name"><i></i>${h.name}</div><div class="kpi-sub">${(h.brands||[]).join(', ')||'—'} · ${s.sesi} sesi TikTok</div></div>
+      ${s.sesi?`<button class="btn-accent" onclick="kpiCopyNums(${i})" title="Salin 5 angka, tempel di sel 完成程度 baris Average Watch Time">${ic('copy','sm')} Salin 5 angka</button>`:''}</div>`;
+    if(!s.sesi) return `<div class="tbl-wrap kpi-card" style="--gel:${gel}">${head}<p class="empty" style="padding:1.6rem 1rem">Tidak ada sesi TikTok di ${monthLabel(M)}.</p></div>`;
+    return `<div class="tbl-wrap kpi-card" style="--gel:${gel}">${head}<table><tbody>
+      ${KPI_ROWS.map(r=>`<tr><td><div class="kpi-m">${r.en}</div><div class="kpi-zh">${r.zh}</div></td><td class="num">${r.show(s)}</td>
+        <td class="act"><button class="row-btn" onclick="kpiCopyImg(${i},'${r.k}')" title="Salin gambar bukti ${r.en}">${ic('image','sm')}</button></td></tr>`).join('')}
+      ${KPI_MANUAL.map(([en,zh])=>`<tr class="man"><td>${en} <span class="kpi-zh">${zh}</span></td><td class="num" style="font-weight:400">isi manual</td><td class="act"></td></tr>`).join('')}
+    </tbody></table></div>`;
+  };
+  box.innerHTML=`
+    <div class="kpi-bar"><div class="section-title" style="margin:0">Laporan KPI bulanan</div>
+      <select id="kpiMonth" onchange="KPI_MONTH=this.value;renderKpi()">${opts}</select>
+      ${running?`<span class="stamp warn">${ic('alert','sm')} Bulan berjalan, angka masih bisa berubah</span>`:''}</div>
+    <p class="kpi-steps">Di sheet host, klik sel <b>完成程度 / Completion</b> (kolom D) di baris <b>Average Watch Time</b> bulan itu, lalu klik <b>Salin 5 angka</b> di sini dan tempel (Ctrl+V): lima baris teratas terisi berurutan. Ikon ${ic('image','sm')} menyalin gambar bukti satu metrik, tempel di kolom bukti baris yang sama. Angka host = TikTok saja, satu bulan penuh. Live Room Performance, Violations, dan Video Completion Rate tetap diisi manual.</p>
+    <div class="kpi-grid">
+      <div class="tbl-wrap kpi-card">
+        <div class="kpi-top"><div><div class="kpi-name"><i></i>Fajar · Leader</div><div class="kpi-sub">GMV tim · TikTok + Shopee · ${fajar.sesi} sesi</div></div>
+          <button class="btn-accent" onclick="kpiCopyNums(-1)" title="Salin GMV, tempel di sel 完成程度 baris GMV">${ic('copy','sm')} Salin GMV</button></div>
+        <table><tbody>
+          <tr><td><div class="kpi-m">GMV</div><div class="kpi-zh">直播 / Live</div></td><td class="num">${rp(fajar.gmv)}</td>
+            <td class="act"><button class="row-btn" onclick="kpiCopyImg(-1,'gmv')" title="Salin gambar bukti GMV">${ic('image','sm')}</button></td></tr>
+          ${byBrand.map(x=>`<tr class="man"><td>${x.b}</td><td class="num" style="font-weight:400">${rp(x.gmv)}</td><td class="act"></td></tr>`).join('')}
+          <tr class="man"><td>Video Completion Rate <span class="kpi-zh">视频完播率</span></td><td class="num" style="font-weight:400">isi manual</td><td class="act"></td></tr>
+        </tbody></table></div>
+      ${hosts.map(hostCard).join('')}
+    </div>`;
+}
+
+async function kpiCopyText(txt, msg){
+  try{ await navigator.clipboard.writeText(txt); }
+  catch(e){ const ta=document.createElement('textarea'); ta.value=txt; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  showToast(msg,'success');
+}
+function kpiCopyNums(i){
+  if(!KPI_DATA) return;
+  if(i<0) return kpiCopyText(String(Math.round(KPI_DATA.fajar.gmv)), 'GMV disalin. Tempel di sel 完成程度 baris GMV.');
+  const x=KPI_DATA.hosts[i];
+  kpiCopyText(KPI_ROWS.map(r=>r.copy(x.s)).join('\n'), `5 angka ${x.h.name} disalin. Tempel di sel 完成程度 baris Average Watch Time.`);
+}
+
+// Gambar bukti: kartu gelap berisi nama, periode, nilai, dan rumus (bukan screenshot layar)
+async function kpiCanvas(o){
+  try{ await Promise.all([document.fonts.load('600 20px Archivo'), document.fonts.load('400 14px Archivo')]); }catch(e){}
+  const S=1.5, W=820, lines=o.lines||[], H=228+lines.length*25+42;
+  const cv=document.createElement('canvas'); cv.width=W*S; cv.height=H*S;
+  const c=cv.getContext('2d'); c.scale(S,S);
+  const F=(w,px)=>`${w} ${px}px Archivo, "Segoe UI", "Microsoft YaHei", sans-serif`;
+  c.fillStyle='#07090e'; c.fillRect(0,0,W,H);
+  const g=c.createRadialGradient(90,30,0,90,30,460); g.addColorStop(0,o.gel+'40'); g.addColorStop(1,'rgba(0,0,0,0)');
+  c.fillStyle=g; c.fillRect(0,0,W,H);
+  c.strokeStyle='rgba(255,255,255,.12)'; c.lineWidth=1; c.beginPath(); c.roundRect(.5,.5,W-1,H-1,14); c.stroke();
+  c.textBaseline='alphabetic';
+  c.font=F(600,12); c.fillStyle='#808899'; c.fillText('SENJA STUDIO · LAPORAN KPI',32,40);
+  c.textAlign='right'; c.fillStyle=o.platColor; c.fillText(o.period,W-32,40); c.textAlign='left';
+  c.font=F(600,24); c.fillStyle='#eef1f7'; c.fillText(o.who,32,80);
+  const ww=c.measureText(o.who).width; c.font=F(400,16); c.fillStyle='#b1b8c8'; c.fillText(o.whoSub||'',32+ww+12,80);
+  c.fillStyle='rgba(255,255,255,.08)'; c.fillRect(32,100,W-64,1);
+  c.font=F(500,15); c.fillStyle='#b1b8c8'; c.fillText(o.label,32,136);
+  c.font=F(700,56); c.fillStyle='#ffffff'; c.fillText(o.value,30,200);
+  c.font=F(400,15); c.fillStyle='#b1b8c8'; lines.forEach((l,k)=>c.fillText(l,32,238+k*25));
+  c.font=F(400,12); c.fillStyle='#808899'; c.fillText(o.foot,32,H-22);
+  return cv;
+}
+async function kpiCopyImg(i, k){
+  if(!KPI_DATA) return;
+  const M=KPI_DATA.M, period=monthLabel(M);
+  let o;
+  if(i<0){
+    const f=KPI_DATA.fajar;
+    o={who:'Fajar', whoSub:'Leader live', label:'GMV · total tim (TikTok + Shopee, semua brand)', value:rp(f.gmv), gel:'#e9edf7', platColor:'#b1b8c8', period:'Gabungan · '+period,
+       lines:[`TikTok ${rp(f.tt)} · Shopee ${rp(f.sp)}`, ...f.byBrand.map(x=>`${x.b}: ${rp(x.gmv)} · ${x.sesi} sesi`)],
+       foot:`${f.sesi} sesi live · dihitung otomatis dari data sistem host Senja Studio`};
+  } else {
+    const x=KPI_DATA.hosts[i], r=KPI_ROWS.find(r=>r.k===k);
+    o={who:x.h.name, whoSub:(x.h.brands||[]).join(', '), label:`${r.en} · ${r.zh}`, value:r.show(x.s), gel:brandColor(x.h.brand), platColor:'#3fe0e8', period:'TikTok · '+period,
+       lines:r.how(x.s), foot:`${x.s.sesi} sesi live TikTok · dihitung otomatis dari data sistem host Senja Studio`};
+  }
+  const cv=await kpiCanvas(o);
+  const fname=`KPI_${o.who}_${k}_${M}.png`;
+  const blobP=new Promise(res=>cv.toBlob(res,'image/png'));
+  try{
+    await navigator.clipboard.write([new ClipboardItem({'image/png':blobP})]);
+    showToast('Gambar disalin. Tempel (Ctrl+V) di sheet.','success');
+  }catch(e){
+    const b=await blobP, a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=fname; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    showToast('Browser tidak mengizinkan salin gambar, jadi gambar diunduh.','info');
+  }
 }
 
 // filter dashboard yang persist (biar nggak ke-reset saat drilldown / balik)
@@ -1992,6 +2158,7 @@ async function afterPerfChange(){
     allPerf=data||[];
     if(window._drillEmail){ drilldown(window._drillEmail, window._drillName, false); }
     else { renderDash(); }
+    renderKpi();
   }
 }
 
