@@ -478,6 +478,7 @@
         </div>
         <div class="fg"><label>Viewers</label><input type="text" inputmode="numeric" id="e_viewers" placeholder="0" /></div>
         <div class="fg" id="fg_e_impresi"><label>Impresi</label><input type="text" inputmode="numeric" id="e_impresi" placeholder="0" /></div>
+        <div class="fg" id="fg_e_ip"><label>Product Impressions</label><input type="text" inputmode="numeric" id="e_ip" placeholder="0" /></div>
         <div class="fg"><label>Klik Produk</label><input type="text" inputmode="numeric" id="e_klik" placeholder="0" /></div>
         <div class="fg" id="fg_e_atc" style="display:none"><label>ATC <span class="hint" style="display:inline;margin:0">(Add to Cart)</span></label><input type="text" inputmode="numeric" id="e_atc" placeholder="0" /></div>
         <div class="fg"><label>Avg View Dur (dtk)</label><input type="number" id="e_avg" placeholder="0" /></div>
@@ -604,8 +605,8 @@ function setupThousandInputs(ids){
     if(!el._fmtBound){ el._fmtBound=true; el.addEventListener('input',()=>fmtThousands(el)); }
   });
 }
-const INT_FIELDS_F=['f_gmv','f_pembeli','f_items','f_viewers','f_impresi','f_klik','f_atc','f_foll','f_likes','f_kom'];
-const INT_FIELDS_E=['e_gmv','e_pembeli','e_items','e_viewers','e_impresi','e_klik','e_atc','e_foll','e_likes','e_kom'];
+const INT_FIELDS_F=['f_gmv','f_pembeli','f_items','f_viewers','f_impresi','f_ip','f_klik','f_atc','f_foll','f_likes','f_kom'];
+const INT_FIELDS_E=['e_gmv','e_pembeli','e_items','e_viewers','e_impresi','e_ip','e_klik','e_atc','e_foll','e_likes','e_kom'];
 function destroyCharts(){ Object.values(charts).forEach(c=>{try{c.destroy()}catch(e){}}); charts={}; }
 
 // ── Skeleton loading (pengganti teks "Memuat...") ──
@@ -629,7 +630,7 @@ function derive(r){
         viewers=+r.viewers||0, likes=+r.likes||0, komentar=+r.komentar||0, durasi=+r.durasi_menit||0;
   return {
     aov: pembeli? gmv/pembeli : 0,
-    ctr: impresi? klik/impresi : 0,
+    ctr: (+r.impresi_produk>0)? klik/(+r.impresi_produk) : 0,   // cara TikTok: klik ÷ Product Impressions
     ctor: klik? pembeli/klik : 0,
     gpm: impresi? gmv/impresi*1000 : 0,
     eng: viewers? (likes+komentar)/viewers : 0,
@@ -637,6 +638,11 @@ function derive(r){
     klik_per_viewer: viewers? klik/viewers : 0,   // Shopee: pengganti CTR (JANGAN dilabeli CTR)
   };
 }
+// CTR agregat = MEDIAN CTR per sesi (klik ÷ Product Impressions), hanya sesi TikTok yang punya Product Impressions.
+// Median dipakai supaya 1-2 sesi dengan lonjakan trafik iklan tidak menyeret angka sebulan. 0 = belum ada data.
+function median(a){ if(!a.length) return 0; const b=[...a].sort((x,y)=>x-y), m=b.length>>1; return b.length%2? b[m] : (b[m-1]+b[m])/2; }
+function ctrList(rows){ return (rows||[]).filter(r=>platOf(r)==='tiktok' && +r.impresi_produk>0).map(r=>(+r.klik_produk||0)/(+r.impresi_produk)); }
+function ctrMed(rows){ return median(ctrList(rows)); }
 // platform helper: data lama tanpa kolom platform dianggap 'tiktok'
 const platOf = r => (r && r.platform) || 'tiktok';
 
@@ -1026,6 +1032,7 @@ function hostFormHTML(){
     <div class="group-label">Traffic</div>
     <div class="fg"><label>Viewers</label><input type="text" inputmode="numeric" id="f_viewers" placeholder="0" /></div>
     <div class="fg" id="fg_f_impresi"><label>Impresi</label><input type="text" inputmode="numeric" id="f_impresi" placeholder="0" /></div>
+    <div class="fg" id="fg_f_ip"><label>Product Impressions</label><input type="text" inputmode="numeric" id="f_ip" placeholder="0" /><div class="hint">LIVE Center → Product Impressions (bukan Impressions). Dipakai hitung CTR.</div></div>
     <div class="fg"><label>Klik Produk</label><input type="text" inputmode="numeric" id="f_klik" placeholder="0" /></div>
     <div class="fg" id="fg_f_atc" style="display:none"><label>ATC <span class="hint" style="display:inline;margin:0">(Add to Cart)</span></label><input type="text" inputmode="numeric" id="f_atc" placeholder="0" /></div>
     <div class="fg"><label>Avg View Duration (dtk)</label><input type="number" id="f_avg" placeholder="0" /></div>
@@ -1059,7 +1066,7 @@ function hostFormHTML(){
 }
 
 function attachCalcListeners(){
-  ['f_gmv','f_pembeli','f_impresi','f_klik','f_atc','f_viewers','f_likes','f_kom','f_durasi_jam','f_durasi_min'].forEach(id=>{
+  ['f_gmv','f_pembeli','f_impresi','f_ip','f_klik','f_atc','f_viewers','f_likes','f_kom','f_durasi_jam','f_durasi_min'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.addEventListener('input',updateCalc);
   });
   applyFormPlatform();
@@ -1069,13 +1076,14 @@ function applyFormPlatform(){
   const isS=(document.getElementById('f_platform')?.value)==='shopee';
   const setDisp=(id,show)=>{const el=document.getElementById(id); if(el) el.style.display=show?'':'none';};
   setDisp('fg_f_impresi',!isS);
+  setDisp('fg_f_ip',!isS);
   setDisp('fg_f_atc',isS);
   updateCalc();
 }
 function updateCalc(){
   const v=intVal;
   const isS=(document.getElementById('f_platform')?.value)==='shopee';
-  const r={gmv:v('f_gmv'),pembeli:v('f_pembeli'),impresi:v('f_impresi'),klik_produk:v('f_klik'),
+  const r={gmv:v('f_gmv'),pembeli:v('f_pembeli'),impresi:v('f_impresi'),impresi_produk:v('f_ip'),klik_produk:v('f_klik'),
            viewers:v('f_viewers'),likes:v('f_likes'),komentar:v('f_kom'),durasi_menit:v('f_durasi_jam')*60+v('f_durasi_min')};
   const d=derive(r);
   document.getElementById('c_aov').textContent = r.pembeli? rp(d.aov):'—';
@@ -1083,7 +1091,7 @@ function updateCalc(){
   document.getElementById('c_ctr_l').textContent = isS?'Klik/Viewer':'CTR';
   document.getElementById('c_ctr').textContent = isS
     ? (r.viewers? pct(d.klik_per_viewer):'—')
-    : (r.impresi? pct(d.ctr):'—');
+    : (r.impresi_produk? pct(d.ctr):'—');
   document.getElementById('c_ctor').textContent = r.klik_produk? pct(d.ctor):'—';
   document.getElementById('cell_gpm').style.display = isS?'none':'';
   document.getElementById('c_gpm').textContent = r.impresi? rp(d.gpm):'—';
@@ -1179,6 +1187,10 @@ async function submitPerforma(){
   const n=id=>+document.getElementById(id).value||0;
   if(!v('f_tanggal')){alert('Pilih tanggal dulu.');return;}
   if(intVal('f_gmv')===0 && intVal('f_viewers')===0){alert('Minimal isi GMV atau Viewers.');return;}
+  if((v('f_platform')||'tiktok')==='tiktok'){
+    if(!intVal('f_ip')){alert('Isi Product Impressions (LIVE Center → Product Impressions). Angka ini dipakai untuk menghitung CTR.');return;}
+    if(intVal('f_klik')>intVal('f_ip')){alert('Klik Produk lebih besar dari Product Impressions. Cek lagi: mungkin tertukar dengan Impressions.');return;}
+  }
   let screenshot_url=null;
   const ssFile=document.getElementById('f_ss_file')?.files[0];
   if(ssFile){
@@ -1193,6 +1205,7 @@ async function submitPerforma(){
     platform:v('f_platform')||'tiktok',
     gmv:intVal('f_gmv'), pembeli:intVal('f_pembeli'), items:intVal('f_items'),
     viewers:intVal('f_viewers'), impresi:intVal('f_impresi'), klik_produk:intVal('f_klik'), atc:intVal('f_atc'),
+    impresi_produk:(v('f_platform')||'tiktok')==='tiktok'? intVal('f_ip') : null,
     avg_view_dur:n('f_avg'), durasi_menit:n('f_durasi_jam')*60+n('f_durasi_min'),
     followers_baru:intVal('f_foll'), likes:intVal('f_likes'), komentar:intVal('f_kom'),
     screenshot_url,
@@ -1200,7 +1213,7 @@ async function submitPerforma(){
   const {error}=await sb.from('live_performance').insert([payload]);
   if(error){showToast('Gagal: '+error.message,'error');return;}
   showToast('Data sesi tersimpan!','success');
-  ['f_gmv','f_pembeli','f_items','f_viewers','f_impresi','f_klik','f_atc','f_avg','f_durasi_jam','f_durasi_min','f_foll','f_likes','f_kom'].forEach(id=>document.getElementById(id).value='');
+  ['f_gmv','f_pembeli','f_items','f_viewers','f_impresi','f_ip','f_klik','f_atc','f_avg','f_durasi_jam','f_durasi_min','f_foll','f_likes','f_kom'].forEach(id=>document.getElementById(id).value='');
   resetSSInput('f_ss_file','f_ss_prompt','f_ss_preview');
   updateCalc();
   loadHostData();
@@ -1236,6 +1249,7 @@ function renderPerfBody(ctx, allData, label, month){
   }
   const tot = data.reduce((a,r)=>{a.gmv+=+r.gmv||0;a.pembeli+=+r.pembeli||0;a.items+=+r.items||0;a.viewers+=+r.viewers||0;a.impresi+=+r.impresi||0;a.klik+=+r.klik_produk||0;a.atc+=+r.atc||0;a.likes+=+r.likes||0;a.kom+=+r.komentar||0;a.foll+=+r.followers_baru||0;return a;},{gmv:0,pembeli:0,items:0,viewers:0,impresi:0,klik:0,atc:0,likes:0,kom:0,foll:0});
   const dTot = derive({gmv:tot.gmv,pembeli:tot.pembeli,impresi:tot.impresi,klik_produk:tot.klik,viewers:tot.viewers,likes:tot.likes,komentar:tot.kom,durasi_menit:0});
+  dTot.ctr = ctrMed(data);
   const closing = data.filter(r=>(+r.gmv||0)>0).length;
   const totVwDur = data.reduce((a,r)=>a+((+r.avg_view_dur||0)*(+r.viewers||0)),0);
   const avgDur = tot.viewers? totVwDur/tot.viewers : 0;
@@ -1255,6 +1269,7 @@ function renderPerfBody(ctx, allData, label, month){
       pTot=pdata.reduce((a,r)=>{a.gmv+=+r.gmv||0;a.pembeli+=+r.pembeli||0;a.items+=+r.items||0;a.viewers+=+r.viewers||0;a.impresi+=+r.impresi||0;a.klik+=+r.klik_produk||0;a.atc+=+r.atc||0;a.likes+=+r.likes||0;a.kom+=+r.komentar||0;a.foll+=+r.followers_baru||0;return a;},{gmv:0,pembeli:0,items:0,viewers:0,impresi:0,klik:0,atc:0,likes:0,kom:0,foll:0});
       pTot.sesi=pdata.length;
       pD=derive({gmv:pTot.gmv,pembeli:pTot.pembeli,impresi:pTot.impresi,klik_produk:pTot.klik,viewers:pTot.viewers,likes:pTot.likes,komentar:pTot.kom,durasi_menit:0});
+      pD.ctr=ctrMed(pdata);
       const pVwDur=pdata.reduce((a,r)=>a+((+r.avg_view_dur||0)*(+r.viewers||0)),0);
       pAvgDur=pTot.viewers? pVwDur/pTot.viewers : 0;
       const ml=(()=>{const[y,mo]=pm.split('-');return new Date(y,mo-1).toLocaleDateString('id-ID',{month:'short',year:'2-digit'})})();
@@ -1278,7 +1293,7 @@ function renderPerfBody(ctx, allData, label, month){
        <div class="stat"><div class="stat-l">CTOR</div><div class="stat-v">${tot.klik?pct(dTot.ctor):'—'}${tot.klik?dl(dTot.ctor, pD?pD.ctor:null):''}</div></div>
        <div class="stat"><div class="stat-l">Engagement</div><div class="stat-v">${pct(dTot.eng)}${dl(dTot.eng, pD?pD.eng:null)}</div></div>`
     : `<div class="stat"><div class="stat-l">AOV</div><div class="stat-v">${rp(dTot.aov)}${dl(dTot.aov, pD?pD.aov:null)}</div></div>
-       <div class="stat"><div class="stat-l">CTR LIVE</div><div class="stat-v">${pct(dTot.ctr)}${dl(dTot.ctr, pD?pD.ctr:null)}</div></div>
+       <div class="stat" title="Median CTR per sesi = Klik Produk ÷ Product Impressions (cara TikTok). Sesi tanpa Product Impressions tidak dihitung."><div class="stat-l">CTR <span style="text-transform:none;font-weight:400">· median/sesi</span></div><div class="stat-v">${dTot.ctr?pct(dTot.ctr):'—'}${dl(dTot.ctr, pD?pD.ctr:null)}</div></div>
        <div class="stat"><div class="stat-l">CTOR</div><div class="stat-v">${pct(dTot.ctor)}${dl(dTot.ctor, pD?pD.ctor:null)}</div></div>
        <div class="stat"><div class="stat-l">GPM</div><div class="stat-v">${rp(dTot.gpm)}${dl(dTot.gpm, pD?pD.gpm:null)}</div></div>`;
   const convSecond = isAll||isS
@@ -1320,19 +1335,19 @@ function renderPerfBody(ctx, allData, label, month){
     <div class="chart-card"><h3>GMV per sesi (rata-rata sesi 1–4)</h3><div class="chart-wrap sm"><canvas id="chSesi_${ctx}"></canvas></div></div>
     <div class="section-title">Riwayat Sesi</div>
     <div class="tbl-wrap"><div class="tbl-scroll"><table>
-      <thead><tr><th>Aksi</th><th>Tgl</th><th>Sesi</th><th>Plat</th><th class="num">GMV</th><th class="num">Pembeli</th><th class="num">Items</th><th class="num">Viewers</th><th class="num">Impresi</th><th class="num">Klik</th><th class="num">AvgDur</th><th class="num">Follow</th><th class="num">Likes</th><th class="num">Komen</th><th class="num">CTR</th><th class="num">CTOR</th><th class="num">GPM</th><th class="num">Eng</th><th class="num">SS</th></tr></thead>
+      <thead><tr><th>Aksi</th><th>Tgl</th><th>Sesi</th><th>Plat</th><th class="num">GMV</th><th class="num">Pembeli</th><th class="num">Items</th><th class="num">Viewers</th><th class="num">Impresi</th><th class="num" title="Product Impressions">Imp. Produk</th><th class="num">Klik</th><th class="num">AvgDur</th><th class="num">Follow</th><th class="num">Likes</th><th class="num">Komen</th><th class="num">CTR</th><th class="num">CTOR</th><th class="num">GPM</th><th class="num">Eng</th><th class="num">SS</th></tr></thead>
       <tbody>${[...data.map(r=>({...r,_libur:false})), ...libur.map(l=>({...l,_libur:true}))].sort((a,b)=>{const ta=a.tanggal||'',tb=b.tanggal||'';if(ta!==tb)return ta<tb?1:-1;return (+(b.sesi||0))-(+(a.sesi||0));}).map(r=>{if(r._libur){return `<tr style="opacity:.7">
         <td style="white-space:nowrap">${ROLE==='leader'?`<button class="row-btn del" onclick="deleteLibur('${r.id}')" title="Hapus tanda libur">${ic('trash','sm')}</button>`:''}</td>
         <td style="white-space:nowrap">${fmtTgl(r.tanggal)} <span style="color:var(--text3)">(libur)</span></td>
-        <td colspan="17" style="color:var(--text3)">—${r.keterangan?' '+r.keterangan+' ':''}${r.platform?'· '+PLAT_LABEL[r.platform]:''}</td>
+        <td colspan="18" style="color:var(--text3)">—${r.keterangan?' '+r.keterangan+' ':''}${r.platform?'· '+PLAT_LABEL[r.platform]:''}</td>
       </tr>`;}const d=derive(r);const sh=platOf(r)==='shopee';return `<tr>
         <td style="white-space:nowrap">${ROLE!=='viewer'?`<button class="row-btn" onclick="openEditSesi('${r.id}')" title="Edit sesi">${ic('edit','sm')}</button>`:''}${ROLE==='leader'?`<button class="row-btn del" onclick="deleteSesi('${r.id}')" title="Hapus sesi">${ic('trash','sm')}</button>`:''}</td>
         <td>${fmtTgl(r.tanggal)}</td><td>S${r.sesi}</td>
         <td title="${sh?'Shopee':'TikTok'}"><span class="gel-dot" style="--gel:var(--${sh?'shopee':'tiktok'})"></span>${sh?'Shopee':'TikTok'}</td>
         <td class="num">${rp(+r.gmv||0)}</td><td class="num">${r.pembeli||0}</td><td class="num">${r.items||0}</td>
-        <td class="num">${(r.viewers||0).toLocaleString('id-ID')}</td><td class="num">${sh?'—':(r.impresi||0).toLocaleString('id-ID')}</td><td class="num">${r.klik_produk||0}</td>
+        <td class="num">${(r.viewers||0).toLocaleString('id-ID')}</td><td class="num">${sh?'—':(r.impresi||0).toLocaleString('id-ID')}</td><td class="num">${sh||!r.impresi_produk?'—':(+r.impresi_produk).toLocaleString('id-ID')}</td><td class="num">${r.klik_produk||0}</td>
         <td class="num">${(+r.avg_view_dur||0).toFixed(0)}</td><td class="num">${r.followers_baru||0}</td><td class="num">${(r.likes||0).toLocaleString('id-ID')}</td><td class="num">${r.komentar||0}</td>
-        <td class="num">${sh?(r.viewers&&r.klik_produk?pct(d.klik_per_viewer):'—'):(r.impresi?pct(d.ctr):'—')}</td><td class="num">${r.klik_produk?pct(d.ctor):'—'}</td>
+        <td class="num">${sh?(r.viewers&&r.klik_produk?pct(d.klik_per_viewer):'—'):(r.impresi_produk?pct(d.ctr):'—')}</td><td class="num">${r.klik_produk?pct(d.ctor):'—'}</td>
         <td class="num">${sh?'—':(r.impresi?rp(d.gpm):'—')}</td><td class="num">${r.viewers?pct(d.eng):'—'}</td>
         <td class="num">${r.screenshot_url?`<button class="row-btn" onclick="viewScreenshot('${r.screenshot_url}')" title="Lihat screenshot">${ic('camera','sm')}</button>`:'<span style="color:var(--text3)">—</span>'}</td>
       </tr>`}).join('')}</tbody>
@@ -1525,12 +1540,13 @@ function renderDash(){
     const rows=platFilter(allPerf).filter(r=> r.host_email===email && r.tanggal && r.tanggal.startsWith(month)
         && (+r.tanggal.slice(8,10))<=maxDay && (!curBrand||r.brand===curBrand));
     if(!rows.length) return null;
-    return rows.reduce((a,r)=>{a.gmv+=+r.gmv||0;a.pembeli+=+r.pembeli||0;a.vw+=+r.viewers||0;a.imp+=+r.impresi||0;a.kl+=+r.klik_produk||0;a.likes+=+r.likes||0;a.kom+=+r.komentar||0;return a;},{gmv:0,pembeli:0,vw:0,imp:0,kl:0,likes:0,kom:0});
+    const s=rows.reduce((a,r)=>{a.gmv+=+r.gmv||0;a.pembeli+=+r.pembeli||0;a.vw+=+r.viewers||0;a.imp+=+r.impresi||0;a.kl+=+r.klik_produk||0;a.likes+=+r.likes||0;a.kom+=+r.komentar||0;return a;},{gmv:0,pembeli:0,vw:0,imp:0,kl:0,likes:0,kom:0});
+    s.ctr=ctrMed(rows); return s;
   }
   // metrik kualitas dari agregat window (semua "higher is better")
   function qmetrics(s){ return s? {
     aov:  s.pembeli? s.gmv/s.pembeli : 0,
-    ctr:  s.imp? s.kl/s.imp : 0,
+    ctr:  s.ctr||0,
     kpv:  s.vw? s.kl/s.vw : 0,
     ctor: s.kl? s.pembeli/s.kl : 0,
     eng:  s.vw? (s.likes+s.kom)/s.vw : 0,
@@ -1574,6 +1590,7 @@ function renderDash(){
     const lk=hd.reduce((a,r)=>a+(+r.likes||0),0);
     const km=hd.reduce((a,r)=>a+(+r.komentar||0),0);
     const dd=derive({gmv:g,pembeli:p,impresi:imp,klik_produk:kl,viewers:vw,likes:lk,komentar:km,durasi_menit:0});
+    dd.ctr=ctrMed(hd);
     // agregat bulan lalu (periode hari yang sama) — dasar semua delta
     const prevS = (showMoM && momCutoff>0) ? sumWindow(h.email, prevMonth, momCutoff) : null;
     const prevQ = qmetrics(prevS);
@@ -1599,7 +1616,7 @@ function renderDash(){
     const funnel = PLAT_VIEW==='shopee'
       ? `<span>Klik/Vw ${vw&&kl?pct(dd.klik_per_viewer):'—'}${dKpv}</span><span>CTOR ${kl?pct(dd.ctor):'—'}${dCtor}</span><span>Eng ${vw?pct(dd.eng):'—'}${dEng}</span>`
       : PLAT_VIEW==='tiktok'
-      ? `<span>CTR ${imp?pct(dd.ctr):'—'}${dCtr}</span><span>CTOR ${kl?pct(dd.ctor):'—'}${dCtor}</span><span>Eng ${vw?pct(dd.eng):'—'}${dEng}</span>`
+      ? `<span title="Median CTR per sesi (klik ÷ Product Impressions)">CTR ${dd.ctr?pct(dd.ctr):'—'}${dCtr}</span><span>CTOR ${kl?pct(dd.ctor):'—'}${dCtor}</span><span>Eng ${vw?pct(dd.eng):'—'}${dEng}</span>`
       : ``;
     return `<div class="tbl-wrap" style="padding:14px 16px;margin-bottom:8px;cursor:pointer" onclick="drilldown('${h.email}','${h.name}')">
       <div style="display:flex;justify-content:space-between;align-items:center">
@@ -1657,7 +1674,7 @@ function renderCompare(){
     const s=hr.reduce((a,r)=>{a.gmv+=+r.gmv||0;a.pembeli+=+r.pembeli||0;a.items+=+r.items||0;a.vw+=+r.viewers||0;a.imp+=+r.impresi||0;a.kl+=+r.klik_produk||0;a.likes+=+r.likes||0;a.kom+=+r.komentar||0;return a;},{gmv:0,pembeli:0,items:0,vw:0,imp:0,kl:0,likes:0,kom:0});
     const d=derive({gmv:s.gmv,pembeli:s.pembeli,impresi:s.imp,klik_produk:s.kl,viewers:s.vw,likes:s.likes,komentar:s.kom,durasi_menit:0});
     return {h, none:false, sesi:hr.length, gmv:s.gmv, pembeli:s.pembeli, items:s.items, viewers:s.vw,
-            aov:d.aov, ctr:d.ctr, ctor:d.ctor, eng:d.eng, kpv:d.klik_per_viewer};
+            aov:d.aov, ctr:ctrMed(hr), ctor:d.ctor, eng:d.eng, kpv:d.klik_per_viewer};
   });
 
   const withData=hd.filter(x=>!x.none);
@@ -1708,7 +1725,7 @@ function renderCompare(){
     `<tr><td><b>CTOR</b> <span style="font-size:10px;color:var(--text3)">closing</span></td>${hd.map(x=>qCell(x,'ctor',pct)).join('')}</tr>`,
     `<tr><td><b>Engagement</b> <span style="font-size:10px;color:var(--text3)">interaktivitas</span></td>${hd.map(x=>qCell(x,'eng',pct)).join('')}</tr>`,
   ] : [
-    `<tr><td><b>CTR</b> <span style="font-size:10px;color:var(--text3)">daya tarik</span></td>${hd.map(x=>qCell(x,'ctr',pct)).join('')}</tr>`,
+    `<tr><td><b>CTR</b> <span style="font-size:10px;color:var(--text3)">daya tarik · median/sesi</span></td>${hd.map(x=>qCell(x,'ctr',pct)).join('')}</tr>`,
     `<tr><td><b>CTOR</b> <span style="font-size:10px;color:var(--text3)">closing</span></td>${hd.map(x=>qCell(x,'ctor',pct)).join('')}</tr>`,
     `<tr><td><b>Engagement</b> <span style="font-size:10px;color:var(--text3)">interaktivitas</span></td>${hd.map(x=>qCell(x,'eng',pct)).join('')}</tr>`,
   ]);
@@ -1745,7 +1762,7 @@ function renderCompare(){
 const TREND_METRICS={
   gmv: {label:'GMV',        type:'money', val:s=>s.gmv},
   aov: {label:'AOV',        type:'money', val:s=>s.pembeli? s.gmv/s.pembeli : 0},
-  ctr: {label:'CTR',        type:'pct',   val:s=>s.imp? s.kl/s.imp : 0},
+  ctr: {label:'CTR (median/sesi)', type:'pct', val:s=>s.ctr||0},
   kpv: {label:'Klik/Viewer',type:'pct',   val:s=>s.vw? s.kl/s.vw : 0},
   ctor:{label:'CTOR',       type:'pct',   val:s=>s.kl? s.pembeli/s.kl : 0},
   eng: {label:'Engagement', type:'pct',   val:s=>s.vw? (s.likes+s.kom)/s.vw : 0},
@@ -1777,7 +1794,8 @@ function renderTrend(){
   function brandPeriod(brand,m,maxDay){
     const r=platFilter(allPerf).filter(x=>x.brand===brand && x.tanggal && x.tanggal.startsWith(m) && (+x.tanggal.slice(8,10))<=maxDay);
     if(!r.length) return null;
-    return r.reduce((a,x)=>{a.gmv+=+x.gmv||0;a.pembeli+=+x.pembeli||0;a.vw+=+x.viewers||0;a.imp+=+x.impresi||0;a.kl+=+x.klik_produk||0;a.likes+=+x.likes||0;a.kom+=+x.komentar||0;return a;},{gmv:0,pembeli:0,vw:0,imp:0,kl:0,likes:0,kom:0});
+    const s=r.reduce((a,x)=>{a.gmv+=+x.gmv||0;a.pembeli+=+x.pembeli||0;a.vw+=+x.viewers||0;a.imp+=+x.impresi||0;a.kl+=+x.klik_produk||0;a.likes+=+x.likes||0;a.kom+=+x.komentar||0;return a;},{gmv:0,pembeli:0,vw:0,imp:0,kl:0,likes:0,kom:0});
+    s.ctr=ctrMed(r); return s;
   }
 
   const series=TREND_BRANDS.map(b=>{
@@ -1897,7 +1915,7 @@ function openEditSesi(id){
   set('e_gmv',r.gmv); set('e_pembeli',r.pembeli); set('e_items',r.items);
   const m=+r.durasi_menit||0;
   set('e_durasi_jam', m?Math.floor(m/60):''); set('e_durasi_min', m? m%60 : '');
-  set('e_viewers',r.viewers); set('e_impresi',r.impresi); set('e_klik',r.klik_produk); set('e_atc',r.atc);
+  set('e_viewers',r.viewers); set('e_impresi',r.impresi); set('e_ip',r.impresi_produk); set('e_klik',r.klik_produk); set('e_atc',r.atc);
   set('e_avg',r.avg_view_dur); set('e_foll',r.followers_baru); set('e_likes',r.likes); set('e_kom',r.komentar);
   setupThousandInputs(INT_FIELDS_E);
   applyEditPlatform();
@@ -1919,6 +1937,7 @@ function applyEditPlatform(){
   const isS=(document.getElementById('e_platform')?.value)==='shopee';
   const setDisp=(id,show)=>{const el=document.getElementById(id); if(el) el.style.display=show?'':'none';};
   setDisp('fg_e_impresi',!isS);
+  setDisp('fg_e_ip',!isS);
   setDisp('fg_e_atc',isS);
 }
 
@@ -1927,6 +1946,7 @@ async function saveEditSesi(){
   const v=id=>document.getElementById(id).value;
   const n=id=>+document.getElementById(id).value||0;
   if(!v('e_tanggal')){ alert('Tanggal tidak boleh kosong.'); return; }
+  if(v('e_platform')!=='shopee' && intVal('e_ip') && intVal('e_klik')>intVal('e_ip')){ alert('Klik Produk lebih besar dari Product Impressions. Cek lagi: mungkin tertukar dengan Impressions.'); return; }
   let screenshot_url = _editSSRemove ? null : _editSSUrl;
   const newFile=document.getElementById('e_ss_file')?.files[0];
   if(newFile){
@@ -1939,6 +1959,7 @@ async function saveEditSesi(){
     platform:v('e_platform')||'tiktok',
     gmv:intVal('e_gmv'), pembeli:intVal('e_pembeli'), items:intVal('e_items'),
     viewers:intVal('e_viewers'), impresi:intVal('e_impresi'), klik_produk:intVal('e_klik'), atc:intVal('e_atc'),
+    impresi_produk:(v('e_platform')!=='shopee' && intVal('e_ip'))? intVal('e_ip') : null,
     avg_view_dur:n('e_avg'), durasi_menit:n('e_durasi_jam')*60+n('e_durasi_min'),
     followers_baru:intVal('e_foll'), likes:intVal('e_likes'), komentar:intVal('e_kom'),
     screenshot_url,
@@ -2162,7 +2183,7 @@ function importHTML(){
     <div class="drop" id="drop">
       <div class="drop-icon">${ic('file','lg')}</div>
       <div class="drop-t">Klik atau drag file ke sini</div>
-      <div class="drop-s">.xlsx (TikTok LIVE) atau .csv (Shopee Confirmed Order)</div>
+      <div class="drop-s">.xlsx (TikTok LIVE) atau .csv (Shopee Confirmed Order) · ekspor TikTok <b>Creator LIVE Performance</b> untuk mengisi Product Impressions</div>
       <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" />
     </div>
     <div id="impPreview"></div>
@@ -2223,9 +2244,13 @@ function parseFile(file){
 function isShopeeRows(rows){
   return rows.some(r=>r&&r.some(c=>{const s=String(c).trim(); return s==='Sales(Confirmed Order)'||s==='Start Time';}));
 }
+function isTikTokLiveExport(rows){
+  return rows.some(r=>r&&r.some(c=>String(c).trim()==='Room ID')&&r.some(c=>String(c).trim()==='Product Impressions'));
+}
 function routeImport(rows){
   lastRawRows=rows;
-  if(isShopeeRows(rows)) processImportShopee(rows);
+  if(isTikTokLiveExport(rows)) processImportProdImp(rows);
+  else if(isShopeeRows(rows)) processImportShopee(rows);
   else processImport(rows);
 }
 
@@ -2344,6 +2369,92 @@ function processImport(rows){
     </table></div></div>
     ${pendingRows.length>8?`<div style="font-size:12px;color:var(--text3);margin:6px 0 12px">…dan ${pendingRows.length-8} sesi lainnya</div>`:'<div style="height:12px"></div>'}
     <button class="btn-accent" onclick="confirmImport()">Import ${pendingRows.length} Sesi ke Database</button>`;
+}
+
+// ── Ekspor TikTok "Creator LIVE Performance" (.xlsx) → isi Product Impressions sesi yang sudah ada ──
+// Cocokkan per brand + TANGGAL (bukan sesi kaku): host kadang salah pilih nomor sesi, jadi semua live di hari itu
+// jadi kandidat, sesi yang sama diutamakan (penalti kalau beda sesi). Live terputus di slot yang sama juga punya
+// kandidat "jumlah semua bagian". Dipasangkan satu-satu (greedy, skor = selisih klik + penalti), satu live
+// tidak dipakai dua sesi. Penalti beda sesi = 30% klik (klik catatan host sering 15–40% lebih tinggi dari
+// ekspor, jadi sesi yang sama harus menang kecuali ada live lain yang kliknya jauh lebih pas). Toleransi selisih:
+// sesi sama 45%, beda sesi 30%; Klik 0 atau di luar toleransi dibiarkan kosong (tidak ditebak).
+let pendingProdImp=[];
+function processImportProdImp(rows){
+  const brand=document.getElementById('impBrand').value;
+  const hi=rows.findIndex(r=>r&&r.some(c=>String(c).trim()==='Room ID'));
+  const head=rows[hi].map(c=>String(c).trim());
+  const col=nm=>head.indexOf(nm);
+  const ci={start:col('Start Time'), pi:col('Product Impressions'), pk:col('Product clicks')};
+  if(ci.start<0||ci.pi<0||ci.pk<0){ showToast('Kolom Start Time / Product Impressions / Product clicks tidak ketemu.','error'); return; }
+  const num=v=>{ const n=parseFloat(String(v??'').replace(/[^\d.-]/g,'')); return isNaN(n)?0:n; };
+  // kandidat per tanggal: tiap live + jumlah per slot (kalau slot berisi >1 live)
+  const byDay={}; let partId=0;
+  for(let i=hi+1;i<rows.length;i++){
+    const r=rows[i]; if(!r) continue;
+    const m=String(r[ci.start]||'').match(/(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})/);
+    if(!m) continue;
+    const tanggal=`${m[1]}-${m[2]}-${m[3]}`;
+    (byDay[tanggal]=byDay[tanggal]||[]).push({sesi:assignSesi((+m[4])*60+(+m[5])), pi:Math.round(num(r[ci.pi])), pk:Math.round(num(r[ci.pk])), parts:[partId++]});
+  }
+  Object.values(byDay).forEach(list=>{
+    const slots={}; list.forEach(c=>(slots[c.sesi]=slots[c.sesi]||[]).push(c));
+    Object.entries(slots).forEach(([se,cs])=>{ if(cs.length>1) list.push({sesi:+se, pi:cs.reduce((a,c)=>a+c.pi,0), pk:cs.reduce((a,c)=>a+c.pk,0), parts:cs.flatMap(c=>c.parts)}); });
+  });
+  const db=allPerf.filter(r=>r.brand===brand && platOf(r)==='tiktok' && byDay[r.tanggal]);
+  pendingProdImp=[]; let same=0, beda=0, skip0=0, far=0, considered=0;
+  Object.entries(byDay).forEach(([tgl,cands])=>{
+    const rowsDay=db.filter(r=>r.tanggal===tgl);
+    const pairs=[];
+    rowsDay.forEach(r=>{
+      const kl=+r.klik_produk||0;
+      if(!kl){ skip0++; return; }
+      considered++;
+      cands.forEach(c=>{ const sameS=c.sesi===+r.sesi;
+        if(c.pi>0 && Math.abs(c.pk-kl)<=Math.max(5,kl*(sameS?0.45:0.3)))
+          pairs.push({r, c, kl, score:Math.abs(c.pk-kl)+(sameS?0:Math.max(5,kl*0.3))}); });
+    });
+    pairs.sort((a,b)=>a.score-b.score||b.c.pi-a.c.pi);
+    const usedRow=new Set(), usedPart=new Set();
+    pairs.forEach(p=>{
+      if(usedRow.has(p.r.id) || p.c.parts.some(x=>usedPart.has(x))) return;
+      usedRow.add(p.r.id); p.c.parts.forEach(x=>usedPart.add(x));
+      if(+p.r.impresi_produk===p.c.pi){ same++; return; }
+      const off=Math.abs(p.c.pk-p.kl)>Math.max(5,p.kl*0.1);
+      if(off) beda++;
+      pendingProdImp.push({id:p.r.id, tanggal:p.r.tanggal, sesi:p.r.sesi, host:p.r.host, kl:p.kl, pk:p.c.pk, pi:p.c.pi, off, geser:p.c.sesi!==+p.r.sesi?p.c.sesi:0});
+    });
+    rowsDay.forEach(r=>{ if((+r.klik_produk||0) && !usedRow.has(r.id)) far++; });
+  });
+  pendingProdImp.sort((a,b)=>a.tanggal<b.tanggal?-1:a.tanggal>b.tanggal?1:a.sesi-b.sesi);
+  const n=pendingProdImp.length, warnBrand = considered>=4 && far/considered>0.5;
+  const rowsHtml=pendingProdImp.map(p=>`<tr${p.off?' style="color:var(--warn)"':''}><td>${fmtTgl(p.tanggal)}</td><td>S${p.sesi}${p.geser?` <span style="color:var(--text3)" title="Jam mulai live di TikTok masuk slot sesi ${p.geser}">(jam S${p.geser})</span>`:''}</td><td>${p.host||''}</td><td class="num">${p.kl.toLocaleString('id-ID')}</td><td class="num">${p.pk.toLocaleString('id-ID')}</td><td class="num">${p.pi.toLocaleString('id-ID')}</td><td class="num">${pct(p.pi?p.kl/p.pi:0)}</td></tr>`).join('');
+  document.getElementById('impPreview').innerHTML=`
+    <div style="margin-top:16px;padding:14px;background:${warnBrand?'var(--badbg)':'var(--goodbg)'};border:1px solid ${warnBrand?'var(--badbd)':'var(--goodbd)'};border-radius:var(--r)">
+      <div style="font-weight:600;color:${warnBrand?'var(--bad)':'var(--good)'};margin-bottom:4px">Ekspor TikTok LIVE Performance · ${brand}: ${n} sesi siap diisi Product Impressions</div>
+      <div style="font-size:12px;color:var(--text2)">${same} sesi sudah sama (dilewati)${skip0?` · ${skip0} sesi klik 0 dilewati`:''}${far?` · <b style="color:var(--warn)">${far} sesi tidak ketemu pasangannya</b> (klik terlalu jauh, dibiarkan kosong)`:''}${beda?` · ${beda} sesi klik-nya beda &gt;10% (ditandai kuning, cek)`:''}</div>
+      ${warnBrand?`<div style="font-size:12px;color:var(--bad);margin-top:6px">Kebanyakan klik tidak cocok. Kemungkinan file ini bukan akun <b>${brand}</b> — cek pilihan brand di atas.</div>`:''}
+      <div style="font-size:11px;color:var(--text3);margin-top:4px">Yang diubah hanya kolom Product Impressions. CTR = Klik Produk (sistem) ÷ Product Impressions.</div>
+    </div>
+    ${n?`<div class="tbl-wrap" style="margin-top:12px"><div class="tbl-scroll" style="max-height:340px"><table>
+      <thead><tr><th>Tgl</th><th>Sesi</th><th>Host</th><th class="num">Klik sistem</th><th class="num">Klik TikTok</th><th class="num">Product Imp.</th><th class="num">CTR baru</th></tr></thead>
+      <tbody>${rowsHtml}</tbody>
+    </table></div></div>
+    <div style="height:12px"></div>
+    <button class="btn-accent" onclick="confirmProdImp()">Isi Product Impressions ${n} sesi</button>`:''}`;
+}
+async function confirmProdImp(){
+  const list=pendingProdImp; if(!list.length) return;
+  if(!confirm(`Isi Product Impressions untuk ${list.length} sesi ${document.getElementById('impBrand').value}?`)) return;
+  showToast('Menyimpan...','info');
+  let ok=0, fail=0;
+  for(let i=0;i<list.length;i+=10){
+    const res=await Promise.all(list.slice(i,i+10).map(p=>sb.from('live_performance').update({impresi_produk:p.pi}).eq('id',p.id).select('id')));
+    res.forEach(r=>{ if(r.error||!r.data||!r.data.length) fail++; else ok++; });
+  }
+  showToast(fail? `${ok} sesi terisi, ${fail} gagal (cek izin edit).` : `Product Impressions ${ok} sesi terisi.`, fail?'error':'success');
+  pendingProdImp=[]; lastRawRows=null;
+  document.getElementById('impPreview').innerHTML='';
+  await afterPerfChange();
 }
 
 // ── Importer Shopee (CSV Confirmed Order, per-live) ──
