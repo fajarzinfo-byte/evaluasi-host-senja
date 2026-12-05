@@ -664,6 +664,8 @@ function ctrList(rows){ return (rows||[]).filter(r=>platOf(r)==='tiktok' && +r.i
 function ctrMed(rows){ return median(ctrList(rows)); }
 // GPM agregat = MEDIAN GPM per sesi (GMV ÷ Impresi × 1000), sesi TikTok yang punya Impresi. Sesi tanpa penjualan = 0 dan tetap dihitung.
 // Alasan sama dengan CTR: sesi yang kebanjiran impresi iklan (mis. 11.11) tidak menyeret angka sebulan.
+// Avg View Duration sebulan = median per sesi (sesi ber-viewers & ber-durasi), bukan ditimbang viewers.
+function avgDurMed(rows){ return median((rows||[]).filter(r=>+r.viewers>0 && +r.avg_view_dur>0).map(r=>+r.avg_view_dur)); }
 function gpmMed(rows){ return median((rows||[]).filter(r=>platOf(r)==='tiktok' && +r.impresi>0).map(r=>(+r.gmv||0)/(+r.impresi)*1000)); }
 // platform helper: data lama tanpa kolom platform dianggap 'tiktok'
 const platOf = r => (r && r.platform) || 'tiktok';
@@ -1273,8 +1275,7 @@ function renderPerfBody(ctx, allData, label, month){
   const dTot = derive({gmv:tot.gmv,pembeli:tot.pembeli,impresi:tot.impresi,klik_produk:tot.klik,viewers:tot.viewers,likes:tot.likes,komentar:tot.kom,durasi_menit:0});
   dTot.ctr = ctrMed(data); dTot.gpm = gpmMed(data);
   const closing = data.filter(r=>(+r.gmv||0)>0).length;
-  const totVwDur = data.reduce((a,r)=>a+((+r.avg_view_dur||0)*(+r.viewers||0)),0);
-  const avgDur = tot.viewers? totVwDur/tot.viewers : 0;
+  const avgDur = avgDurMed(data);
   const N = n => (n||0).toLocaleString('id-ID');
   // ── Pembanding bulan lalu (periode hari yang sama) untuk badge ▲▼ di detail ──
   let pTot=null, pD=null, pAvgDur=0, dNote='';
@@ -1292,8 +1293,7 @@ function renderPerfBody(ctx, allData, label, month){
       pTot.sesi=pdata.length;
       pD=derive({gmv:pTot.gmv,pembeli:pTot.pembeli,impresi:pTot.impresi,klik_produk:pTot.klik,viewers:pTot.viewers,likes:pTot.likes,komentar:pTot.kom,durasi_menit:0});
       pD.ctr=ctrMed(pdata); pD.gpm=gpmMed(pdata);
-      const pVwDur=pdata.reduce((a,r)=>a+((+r.avg_view_dur||0)*(+r.viewers||0)),0);
-      pAvgDur=pTot.viewers? pVwDur/pTot.viewers : 0;
+      pAvgDur=avgDurMed(pdata);
       const ml=(()=>{const[y,mo]=pm.split('-');return new Date(y,mo-1).toLocaleDateString('id-ID',{month:'short',year:'2-digit'})})();
       dNote=`▲▼ vs ${ml} · ${isFullMonth ? 'dibandingkan bulan penuh' : `dibandingkan sama-sama ${cutoff} hari pertama`}`;
     }
@@ -1339,7 +1339,7 @@ function renderPerfBody(ctx, allData, label, month){
       <div class="stat"><div class="stat-l">Viewers</div><div class="stat-v">${N(tot.viewers)}${dl(tot.viewers, pTot?pTot.viewers:null)}</div></div>
       ${trafficThird}
       <div class="stat"><div class="stat-l">Klik Produk</div><div class="stat-v">${N(tot.klik)}${dl(tot.klik, pTot?pTot.klik:null)}</div></div>
-      <div class="stat"><div class="stat-l">Avg View Dur</div><div class="stat-v">${avgDur.toFixed(1)}${dl(avgDur, pTot?pAvgDur:null)}<span style="font-size:12px;color:var(--text3)"> dtk</span></div></div>
+      <div class="stat"><div class="stat-l" title="Median Avg View Duration per sesi">Avg View Dur · median/sesi</div><div class="stat-v">${avgDur?avgDur.toFixed(1):'—'}${avgDur?dl(avgDur, pTot&&pAvgDur?pAvgDur:null):''}<span style="font-size:12px;color:var(--text3)"> dtk</span></div></div>
     </div>
     <div class="grp-head">Engagement</div>
     <div class="stats">
@@ -1536,16 +1536,16 @@ function goLeaderTab(panelId, tabIdx){
 let KPI_MONTH=null, KPI_DATA=null;
 const N0=n=>Math.round(n||0).toLocaleString('id-ID');
 function kpiStats(rows){
-  const t=rows.reduce((a,r)=>{a.gmv+=+r.gmv||0;a.viewers+=+r.viewers||0;a.impresi+=+r.impresi||0;a.kom+=+r.komentar||0;a.foll+=+r.followers_baru||0;a.vd+=(+r.avg_view_dur||0)*(+r.viewers||0);return a;},{gmv:0,viewers:0,impresi:0,kom:0,foll:0,vd:0});
+  const t=rows.reduce((a,r)=>{a.gmv+=+r.gmv||0;a.viewers+=+r.viewers||0;a.impresi+=+r.impresi||0;a.kom+=+r.komentar||0;a.foll+=+r.followers_baru||0;return a;},{gmv:0,viewers:0,impresi:0,kom:0,foll:0});
   return {...t, sesi:rows.length, ctrN:ctrList(rows).length, ctr:ctrMed(rows),
-    avg: t.viewers? t.vd/t.viewers : 0,
+    avg: avgDurMed(rows), avgN: rows.filter(r=>+r.viewers>0 && +r.avg_view_dur>0).length,
     kom_rate: t.viewers? t.kom/t.viewers : 0,
     gpm: gpmMed(rows),
     foll_rate: t.viewers? t.foll/t.viewers : 0};
 }
 const KPI_ROWS=[
   {k:'avg',  en:'Average Watch Time',        zh:'平均停留时长', show:s=>s.avg.toFixed(1)+' dtk', copy:s=>s.avg.toFixed(1),
-    how:s=>[`Rata-rata Avg View Duration per sesi, ditimbang jumlah viewers`,`Total viewers ${N0(s.viewers)}`]},
+    how:s=>[`Median Avg View Duration per sesi (${s.avgN} sesi)`,`Bukan ditimbang viewers, supaya 1–2 sesi ramai tidak menentukan angka sebulan`]},
   {k:'ctr',  en:'Click Through Rate',        zh:'点击转化率',   show:s=>s.ctrN?pct(s.ctr):'—', copy:s=>s.ctrN?s.ctr.toFixed(4):'',
     how:s=>[`Median CTR per sesi (Klik Produk ÷ Product Impressions)`,`${s.ctrN} dari ${s.sesi} sesi punya Product Impressions`]},
   {k:'kom',  en:'Comment Engagement Rate',   zh:'互动评论率',   show:s=>pct(s.kom_rate), copy:s=>s.kom_rate.toFixed(4),
