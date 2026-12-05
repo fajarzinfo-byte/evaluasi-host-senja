@@ -662,6 +662,9 @@ function derive(r){
 function median(a){ if(!a.length) return 0; const b=[...a].sort((x,y)=>x-y), m=b.length>>1; return b.length%2? b[m] : (b[m-1]+b[m])/2; }
 function ctrList(rows){ return (rows||[]).filter(r=>platOf(r)==='tiktok' && +r.impresi_produk>0).map(r=>(+r.klik_produk||0)/(+r.impresi_produk)); }
 function ctrMed(rows){ return median(ctrList(rows)); }
+// GPM agregat = MEDIAN GPM per sesi (GMV ÷ Impresi × 1000), sesi TikTok yang punya Impresi. Sesi tanpa penjualan = 0 dan tetap dihitung.
+// Alasan sama dengan CTR: sesi yang kebanjiran impresi iklan (mis. 11.11) tidak menyeret angka sebulan.
+function gpmMed(rows){ return median((rows||[]).filter(r=>platOf(r)==='tiktok' && +r.impresi>0).map(r=>(+r.gmv||0)/(+r.impresi)*1000)); }
 // platform helper: data lama tanpa kolom platform dianggap 'tiktok'
 const platOf = r => (r && r.platform) || 'tiktok';
 
@@ -1268,7 +1271,7 @@ function renderPerfBody(ctx, allData, label, month){
   }
   const tot = data.reduce((a,r)=>{a.gmv+=+r.gmv||0;a.pembeli+=+r.pembeli||0;a.items+=+r.items||0;a.viewers+=+r.viewers||0;a.impresi+=+r.impresi||0;a.klik+=+r.klik_produk||0;a.atc+=+r.atc||0;a.likes+=+r.likes||0;a.kom+=+r.komentar||0;a.foll+=+r.followers_baru||0;return a;},{gmv:0,pembeli:0,items:0,viewers:0,impresi:0,klik:0,atc:0,likes:0,kom:0,foll:0});
   const dTot = derive({gmv:tot.gmv,pembeli:tot.pembeli,impresi:tot.impresi,klik_produk:tot.klik,viewers:tot.viewers,likes:tot.likes,komentar:tot.kom,durasi_menit:0});
-  dTot.ctr = ctrMed(data);
+  dTot.ctr = ctrMed(data); dTot.gpm = gpmMed(data);
   const closing = data.filter(r=>(+r.gmv||0)>0).length;
   const totVwDur = data.reduce((a,r)=>a+((+r.avg_view_dur||0)*(+r.viewers||0)),0);
   const avgDur = tot.viewers? totVwDur/tot.viewers : 0;
@@ -1288,7 +1291,7 @@ function renderPerfBody(ctx, allData, label, month){
       pTot=pdata.reduce((a,r)=>{a.gmv+=+r.gmv||0;a.pembeli+=+r.pembeli||0;a.items+=+r.items||0;a.viewers+=+r.viewers||0;a.impresi+=+r.impresi||0;a.klik+=+r.klik_produk||0;a.atc+=+r.atc||0;a.likes+=+r.likes||0;a.kom+=+r.komentar||0;a.foll+=+r.followers_baru||0;return a;},{gmv:0,pembeli:0,items:0,viewers:0,impresi:0,klik:0,atc:0,likes:0,kom:0,foll:0});
       pTot.sesi=pdata.length;
       pD=derive({gmv:pTot.gmv,pembeli:pTot.pembeli,impresi:pTot.impresi,klik_produk:pTot.klik,viewers:pTot.viewers,likes:pTot.likes,komentar:pTot.kom,durasi_menit:0});
-      pD.ctr=ctrMed(pdata);
+      pD.ctr=ctrMed(pdata); pD.gpm=gpmMed(pdata);
       const pVwDur=pdata.reduce((a,r)=>a+((+r.avg_view_dur||0)*(+r.viewers||0)),0);
       pAvgDur=pTot.viewers? pVwDur/pTot.viewers : 0;
       const ml=(()=>{const[y,mo]=pm.split('-');return new Date(y,mo-1).toLocaleDateString('id-ID',{month:'short',year:'2-digit'})})();
@@ -1314,7 +1317,7 @@ function renderPerfBody(ctx, allData, label, month){
     : `<div class="stat"><div class="stat-l">AOV</div><div class="stat-v">${rp(dTot.aov)}${dl(dTot.aov, pD?pD.aov:null)}</div></div>
        <div class="stat" title="Median CTR per sesi = Klik Produk ÷ Product Impressions (cara TikTok). Sesi tanpa Product Impressions tidak dihitung."><div class="stat-l">CTR <span style="text-transform:none;font-weight:400">· median/sesi</span></div><div class="stat-v">${dTot.ctr?pct(dTot.ctr):'—'}${dl(dTot.ctr, pD?pD.ctr:null)}</div></div>
        <div class="stat"><div class="stat-l">CTOR</div><div class="stat-v">${pct(dTot.ctor)}${dl(dTot.ctor, pD?pD.ctor:null)}</div></div>
-       <div class="stat"><div class="stat-l">GPM</div><div class="stat-v">${rp(dTot.gpm)}${dl(dTot.gpm, pD?pD.gpm:null)}</div></div>`;
+       <div class="stat" title="Median GPM per sesi = GMV ÷ Impresi × 1000. Sesi tanpa Impresi tidak dihitung."><div class="stat-l">GPM <span style="text-transform:none;font-weight:400">· median/sesi</span></div><div class="stat-v">${dTot.gpm?rp(dTot.gpm):'—'}${dl(dTot.gpm, pD?pD.gpm:null)}</div></div>`;
   const convSecond = isAll||isS
     ? ``
     : `<div class="stats" style="margin-bottom:1.3rem">
@@ -1537,7 +1540,7 @@ function kpiStats(rows){
   return {...t, sesi:rows.length, ctrN:ctrList(rows).length, ctr:ctrMed(rows),
     avg: t.viewers? t.vd/t.viewers : 0,
     kom_rate: t.viewers? t.kom/t.viewers : 0,
-    gpm: t.impresi? t.gmv/t.impresi*1000 : 0,
+    gpm: gpmMed(rows),
     foll_rate: t.viewers? t.foll/t.viewers : 0};
 }
 const KPI_ROWS=[
@@ -1548,7 +1551,7 @@ const KPI_ROWS=[
   {k:'kom',  en:'Comment Engagement Rate',   zh:'互动评论率',   show:s=>pct(s.kom_rate), copy:s=>s.kom_rate.toFixed(4),
     how:s=>[`Komentar ${N0(s.kom)} ÷ Viewers ${N0(s.viewers)}`]},
   {k:'gpm',  en:'GPM',                       zh:'千次展示GMV',  show:s=>rp(s.gpm), copy:s=>String(Math.round(s.gpm)),
-    how:s=>[`GMV ${rp(s.gmv)} ÷ Impresi ${N0(s.impresi)} × 1.000`]},
+    how:s=>[`Median GPM per sesi (GMV ÷ Impresi × 1.000)`,`Total GMV ${rp(s.gmv)} · total Impresi ${N0(s.impresi)}`]},
   {k:'foll', en:'Followers Conversion Rate', zh:'互动新增粉率', show:s=>pct(s.foll_rate), copy:s=>s.foll_rate.toFixed(4),
     how:s=>[`Followers baru ${N0(s.foll)} ÷ Viewers ${N0(s.viewers)}`]},
 ];
